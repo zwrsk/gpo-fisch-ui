@@ -1,0 +1,451 @@
+-- GPO Fisch UI Library
+-- Reusable Roblox UI primitives for a quiet fishing control panel.
+
+local CoreGui = game:GetService("CoreGui")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+
+local UI = {}
+
+UI.Theme = {
+	Bg = Color3.fromRGB(13, 18, 27),
+	Header = Color3.fromRGB(16, 23, 34),
+	Sidebar = Color3.fromRGB(16, 23, 34),
+	Card = Color3.fromRGB(23, 32, 45),
+	Panel = Color3.fromRGB(27, 39, 54),
+	PanelAlt = Color3.fromRGB(31, 44, 60),
+	Hover = Color3.fromRGB(40, 57, 76),
+	Border = Color3.fromRGB(42, 57, 75),
+	Divider = Color3.fromRGB(35, 47, 63),
+	Text = Color3.fromRGB(235, 242, 250),
+	SubText = Color3.fromRGB(142, 158, 178),
+	Green = Color3.fromRGB(94, 198, 151),
+	Blue = Color3.fromRGB(91, 174, 242),
+	Red = Color3.fromRGB(218, 99, 108),
+	TrackOff = Color3.fromRGB(57, 70, 87),
+	White = Color3.fromRGB(250, 252, 255),
+}
+
+local function corner(inst, radius)
+	local item = Instance.new("UICorner")
+	item.CornerRadius = UDim.new(0, radius or 8)
+	item.Parent = inst
+	return item
+end
+
+local function stroke(inst, color, thickness)
+	local item = Instance.new("UIStroke")
+	item.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	item.Color = color or UI.Theme.Border
+	item.Thickness = thickness or 1
+	item.Parent = inst
+	return item
+end
+
+local function divider(parent, size, position, color)
+	local item = Instance.new("Frame")
+	item.Size = size
+	item.Position = position or UDim2.new()
+	item.BackgroundColor3 = color or UI.Theme.Divider
+	item.BorderSizePixel = 0
+	item.Parent = parent
+	return item
+end
+
+local function label(parent, text, size, position, textSize, color, font)
+	local item = Instance.new("TextLabel")
+	item.Size = size
+	item.Position = position or UDim2.new()
+	item.BackgroundTransparency = 1
+	item.Text = text or ""
+	item.Font = font or Enum.Font.Gotham
+	item.TextSize = textSize or 13
+	item.TextColor3 = color or UI.Theme.Text
+	item.TextXAlignment = Enum.TextXAlignment.Left
+	item.Parent = parent
+	return item
+end
+
+local function tweenColor(item, color)
+	TweenService:Create(item, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		BackgroundColor3 = color,
+	}):Play()
+end
+
+function UI.new(options)
+	options = options or {}
+	local self = {
+		Connections = {},
+		Tabs = {},
+		ActiveTab = nil,
+		Order = 0,
+		Width = options.Width or 820,
+		Height = options.Height or 620,
+		HeaderHeight = 48,
+		NavHeight = 72,
+		Theme = options.Theme or UI.Theme,
+	}
+
+	local function connect(signal, callback)
+		local connection = signal:Connect(callback)
+		table.insert(self.Connections, connection)
+		return connection
+	end
+
+	self.ScreenGui = Instance.new("ScreenGui")
+	self.ScreenGui.Name = options.Name or "GPOFischUI"
+	self.ScreenGui.ResetOnSpawn = false
+	self.ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	self.ScreenGui.Parent = (type(gethui) == "function" and gethui()) or CoreGui
+
+	self.MainFrame = Instance.new("Frame")
+	self.MainFrame.Size = UDim2.new(0, self.Width, 0, self.Height)
+	self.MainFrame.Position = UDim2.new(0, 24, 0.5, -math.floor(self.Height / 2))
+	self.MainFrame.BackgroundColor3 = self.Theme.Bg
+	self.MainFrame.BorderSizePixel = 0
+	self.MainFrame.ClipsDescendants = true
+	self.MainFrame.Parent = self.ScreenGui
+	corner(self.MainFrame, 16)
+	stroke(self.MainFrame, self.Theme.Border)
+
+	local header = Instance.new("Frame")
+	header.Size = UDim2.new(1, 0, 0, self.HeaderHeight)
+	header.BackgroundColor3 = self.Theme.Header
+	header.BorderSizePixel = 0
+	header.Parent = self.MainFrame
+	divider(header, UDim2.new(1, -32, 0, 1), UDim2.new(0, 16, 1, -1))
+
+	local mark = label(header, "G", UDim2.new(0, 24, 0, 24), UDim2.new(0, 16, 0.5, -12), 13, self.Theme.Blue, Enum.Font.GothamMedium)
+	mark.TextXAlignment = Enum.TextXAlignment.Center
+	corner(mark, 6)
+	mark.BackgroundTransparency = 0
+	mark.BackgroundColor3 = self.Theme.Card
+	stroke(mark, self.Theme.Border)
+	label(header, options.Title or "GPO Fisch", UDim2.new(0, 150, 1, 0), UDim2.new(0, 50, 0, 0), 14, self.Theme.Text, Enum.Font.GothamMedium)
+	label(header, options.Subtitle or "Walk / run fishing control", UDim2.new(0, 190, 1, 0), UDim2.new(0, 202, 0, 0), 11, self.Theme.SubText)
+
+	self.StatusDot = Instance.new("Frame")
+	self.StatusDot.Size = UDim2.new(0, 7, 0, 7)
+	self.StatusDot.Position = UDim2.new(1, -218, 0.5, -4)
+	self.StatusDot.BackgroundColor3 = self.Theme.SubText
+	self.StatusDot.BorderSizePixel = 0
+	self.StatusDot.Parent = header
+	corner(self.StatusDot, 99)
+	self.StatusLabel = label(header, "Idle", UDim2.new(0, 150, 1, 0), UDim2.new(1, -202, 0, 0), 11, self.Theme.SubText)
+
+	self.MinimizeButton = Instance.new("TextButton")
+	self.MinimizeButton.Size = UDim2.new(0, 30, 0, 28)
+	self.MinimizeButton.Position = UDim2.new(1, -68, 0.5, -14)
+	self.MinimizeButton.BackgroundTransparency = 1
+	self.MinimizeButton.Text = "—"
+	self.MinimizeButton.Font = Enum.Font.Gotham
+	self.MinimizeButton.TextSize = 12
+	self.MinimizeButton.TextColor3 = self.Theme.SubText
+	self.MinimizeButton.AutoButtonColor = false
+	self.MinimizeButton.Parent = header
+	corner(self.MinimizeButton, 7)
+	connect(self.MinimizeButton.MouseEnter, function() self.MinimizeButton.BackgroundTransparency = 0; tweenColor(self.MinimizeButton, self.Theme.PanelAlt) end)
+	connect(self.MinimizeButton.MouseLeave, function() self.MinimizeButton.BackgroundTransparency = 1 end)
+
+	self.CloseButton = Instance.new("TextButton")
+	self.CloseButton.Size = UDim2.new(0, 30, 0, 28)
+	self.CloseButton.Position = UDim2.new(1, -36, 0.5, -14)
+	self.CloseButton.BackgroundTransparency = 1
+	self.CloseButton.Text = "×"
+	self.CloseButton.Font = Enum.Font.GothamMedium
+	self.CloseButton.TextSize = 13
+	self.CloseButton.TextColor3 = self.Theme.SubText
+	self.CloseButton.AutoButtonColor = false
+	self.CloseButton.Parent = header
+	corner(self.CloseButton, 7)
+	connect(self.CloseButton.MouseEnter, function() self.CloseButton.BackgroundTransparency = 0; tweenColor(self.CloseButton, self.Theme.Red) end)
+	connect(self.CloseButton.MouseLeave, function() self.CloseButton.BackgroundTransparency = 1 end)
+
+	self.Body = Instance.new("Frame")
+	self.Body.Size = UDim2.new(1, 0, 1, -self.HeaderHeight)
+	self.Body.Position = UDim2.new(0, 0, 0, self.HeaderHeight)
+	self.Body.BackgroundColor3 = self.Theme.Bg
+	self.Body.BorderSizePixel = 0
+	self.Body.Parent = self.MainFrame
+
+	self.Nav = Instance.new("Frame")
+	self.Nav.Size = UDim2.new(1, 0, 0, self.NavHeight)
+	self.Nav.BackgroundColor3 = self.Theme.Sidebar
+	self.Nav.BorderSizePixel = 0
+	self.Nav.Parent = self.Body
+	divider(self.Nav, UDim2.new(1, -32, 0, 1), UDim2.new(0, 16, 1, -1))
+
+	label(self.Nav, "GPO Fisch", UDim2.new(0, 150, 0, 18), UDim2.new(0, 20, 0, 16), 13, self.Theme.Text, Enum.Font.GothamMedium)
+	label(self.Nav, "Fishing control", UDim2.new(0, 150, 0, 16), UDim2.new(0, 20, 0, 36), 10, self.Theme.SubText)
+	divider(self.Nav, UDim2.new(0, 1, 0, 40), UDim2.new(0, 188, 0.5, -20))
+
+	self.NavList = Instance.new("Frame")
+	self.NavList.Size = UDim2.new(1, -210, 0, 44)
+	self.NavList.Position = UDim2.new(0, 200, 0.5, -22)
+	self.NavList.BackgroundTransparency = 1
+	self.NavList.Parent = self.Nav
+	local navLayout = Instance.new("UIListLayout", self.NavList)
+	navLayout.FillDirection = Enum.FillDirection.Horizontal
+	navLayout.Padding = UDim.new(0, 4)
+	navLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+	self.Pages = Instance.new("Frame")
+	self.Pages.Size = UDim2.new(1, 0, 1, -self.NavHeight)
+	self.Pages.Position = UDim2.new(0, 0, 0, self.NavHeight)
+	self.Pages.BackgroundColor3 = self.Theme.Bg
+	self.Pages.BorderSizePixel = 0
+	self.Pages.Parent = self.Body
+
+	local dragging, dragStart, startPosition
+	connect(header.InputBegan, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPosition = self.MainFrame.Position
+		end
+	end)
+	connect(game:GetService("UserInputService").InputChanged, function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - dragStart
+			self.MainFrame.Position = UDim2.new(startPosition.X.Scale, startPosition.X.Offset + delta.X, startPosition.Y.Scale, startPosition.Y.Offset + delta.Y)
+		end
+	end)
+	connect(game:GetService("UserInputService").InputEnded, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
+		end
+	end)
+
+	connect(self.CloseButton.MouseButton1Click, function() self:Destroy() end)
+	local minimized = false
+	connect(self.MinimizeButton.MouseButton1Click, function()
+		minimized = not minimized
+		self.Body.Visible = not minimized
+		self.MainFrame.Size = minimized and UDim2.new(0, self.Width, 0, self.HeaderHeight) or UDim2.new(0, self.Width, 0, self.Height)
+		self.MinimizeButton.Text = minimized and "+" or "—"
+	end)
+
+	function self:SetStatus(text, color)
+		self.StatusLabel.Text = text or "Idle"
+		self.StatusLabel.TextColor3 = color or self.Theme.SubText
+		self.StatusDot.BackgroundColor3 = color or self.Theme.SubText
+	end
+
+	function self:AddTab(key, title, icon, description)
+		self.Order += 1
+		local button = Instance.new("TextButton")
+		button.Size = UDim2.new(0, 116, 0, 42)
+		button.LayoutOrder = self.Order
+		button.BackgroundColor3 = self.Theme.Sidebar
+		button.BackgroundTransparency = 1
+		button.BorderSizePixel = 0
+		button.Text = ""
+		button.AutoButtonColor = false
+		button.Parent = self.NavList
+		corner(button, 9)
+
+		local indicator = Instance.new("Frame")
+		indicator.Size = UDim2.new(0, 2, 0, 20)
+		indicator.Position = UDim2.new(0, -1, 0.5, -10)
+		indicator.BackgroundColor3 = self.Theme.Blue
+		indicator.BorderSizePixel = 0
+		indicator.Visible = false
+		indicator.Parent = button
+		corner(indicator, 2)
+
+		local glyph = label(button, icon or "·", UDim2.new(0, 20, 1, 0), UDim2.new(0, 8, 0, 0), 13, self.Theme.SubText, Enum.Font.GothamMedium)
+		glyph.TextXAlignment = Enum.TextXAlignment.Center
+		local text = label(button, title, UDim2.new(1, -34, 1, 0), UDim2.new(0, 32, 0, 0), 13, self.Theme.SubText, Enum.Font.GothamMedium)
+
+		local page = Instance.new("ScrollingFrame")
+		page.Name = "Page_" .. key
+		page.Size = UDim2.new(1, -48, 1, -84)
+		page.Position = UDim2.new(0, 24, 0, 76)
+		page.BackgroundTransparency = 1
+		page.BorderSizePixel = 0
+		page.ScrollBarThickness = 3
+		page.ScrollBarImageColor3 = self.Theme.Border
+		page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+		page.Visible = false
+		page.Parent = self.Pages
+		local padding = Instance.new("UIPadding", page)
+		padding.PaddingRight = UDim.new(0, 16)
+		padding.PaddingBottom = UDim.new(0, 16)
+		local layout = Instance.new("UIListLayout", page)
+		layout.Padding = UDim.new(0, 12)
+		layout.SortOrder = Enum.SortOrder.LayoutOrder
+
+		local head = Instance.new("Frame")
+		head.Size = UDim2.new(1, -48, 0, 52)
+		head.Position = UDim2.new(0, 24, 0, 16)
+		head.BackgroundTransparency = 1
+		head.Parent = self.Pages
+		label(head, title, UDim2.new(1, 0, 0, 24), UDim2.new(), 18, self.Theme.Text, Enum.Font.GothamMedium)
+		label(head, description or "", UDim2.new(1, 0, 0, 18), UDim2.new(0, 0, 0, 26), 12, self.Theme.SubText)
+		divider(head, UDim2.new(1, 0, 0, 1), UDim2.new(0, 0, 1, -1))
+
+		self.Tabs[key] = {Button = button, Label = text, Glyph = glyph, Indicator = indicator, Page = page, Header = head}
+		connect(button.MouseEnter, function()
+			if self.ActiveTab ~= key then button.BackgroundTransparency = 0; tweenColor(button, self.Theme.Card) end
+		end)
+		connect(button.MouseLeave, function()
+			if self.ActiveTab ~= key then button.BackgroundTransparency = 1 end
+		end)
+		connect(button.MouseButton1Click, function() self:SwitchTab(key) end)
+		return page
+	end
+
+	function self:SwitchTab(key)
+		self.ActiveTab = key
+		for tabKey, tab in pairs(self.Tabs) do
+			local active = tabKey == key
+			tab.Page.Visible = active
+			tab.Header.Visible = active
+			tab.Button.BackgroundTransparency = active and 0 or 1
+			tab.Button.BackgroundColor3 = active and self.Theme.Panel or self.Theme.Sidebar
+			tab.Label.TextColor3 = active and self.Theme.Text or self.Theme.SubText
+			tab.Glyph.TextColor3 = active and self.Theme.Text or self.Theme.SubText
+			tab.Indicator.Visible = active
+		end
+	end
+
+	function self:AddSection(page, title)
+		self.Order += 1
+		local item = label(page, title, UDim2.new(1, 0, 0, 20), UDim2.new(), 11, self.Theme.SubText, Enum.Font.GothamMedium)
+		item.LayoutOrder = self.Order
+		return item
+	end
+
+	function self:AddCard(page, height)
+		self.Order += 1
+		local item = Instance.new("Frame")
+		item.Size = UDim2.new(1, 0, 0, height or 44)
+		item.LayoutOrder = self.Order
+		item.BackgroundColor3 = self.Theme.Card
+		item.BorderSizePixel = 0
+		item.Parent = page
+		corner(item, 12)
+		stroke(item, self.Theme.Border)
+		return item
+	end
+
+	function self:AddButton(parent, size, position, text, callback, primary)
+		local item = Instance.new("TextButton")
+		item.Size = size
+		item.Position = position or UDim2.new()
+		item.BackgroundColor3 = primary and self.Theme.Blue or self.Theme.PanelAlt
+		item.BorderSizePixel = 0
+		item.AutoButtonColor = false
+		item.Text = text or "Button"
+		item.Font = Enum.Font.GothamMedium
+		item.TextSize = 12
+		item.TextColor3 = primary and self.Theme.Bg or self.Theme.Text
+		item.Parent = parent
+		corner(item, 8)
+		stroke(item, primary and self.Theme.Blue or self.Theme.Border)
+		connect(item.MouseEnter, function() tweenColor(item, self.Theme.Hover) end)
+		connect(item.MouseLeave, function() tweenColor(item, primary and self.Theme.Blue or self.Theme.PanelAlt) end)
+		connect(item.MouseButton1Click, function() if callback then task.spawn(callback) end end)
+		return item
+	end
+
+	function self:AddToggle(parent, y, text, initial, callback)
+		local value = initial == true
+		local row = Instance.new("TextButton")
+		row.Size = UDim2.new(1, 0, 0, 40)
+		row.Position = UDim2.new(0, 0, 0, y or 0)
+		row.BackgroundTransparency = 1
+		row.Text = ""
+		row.AutoButtonColor = false
+		row.Parent = parent
+		label(row, text, UDim2.new(1, -72, 1, 0), UDim2.new(0, 14, 0, 0), 12, self.Theme.Text, Enum.Font.GothamMedium)
+		local track = Instance.new("Frame")
+		track.Size = UDim2.new(0, 36, 0, 20)
+		track.Position = UDim2.new(1, -50, 0.5, -10)
+		track.BorderSizePixel = 0
+		track.Parent = row
+		corner(track, 10)
+		local knob = Instance.new("Frame")
+		knob.Size = UDim2.new(0, 14, 0, 14)
+		knob.BorderSizePixel = 0
+		knob.Parent = track
+		corner(knob, 7)
+		local function apply(nextValue)
+			value = nextValue == true
+			track.BackgroundColor3 = value and self.Theme.Green or self.Theme.TrackOff
+			knob.Position = value and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7)
+		end
+		apply(value)
+		connect(row.MouseButton1Click, function()
+			apply(not value)
+			if callback then task.spawn(callback, value) end
+		end)
+		return row, function(nextValue) apply(nextValue) end
+	end
+
+	function self:AddSlider(parent, y, text, minValue, maxValue, initial, callback)
+		local value = math.clamp(initial or minValue, minValue, maxValue)
+		local row = Instance.new("Frame")
+		row.Size = UDim2.new(1, 0, 0, 56)
+		row.Position = UDim2.new(0, 0, 0, y or 0)
+		row.BackgroundTransparency = 1
+		row.Parent = parent
+		local title = label(row, text, UDim2.new(1, -56, 0, 18), UDim2.new(0, 14, 0, 6), 12, self.Theme.Text, Enum.Font.GothamMedium)
+		local valueLabel = label(row, tostring(value), UDim2.new(0, 42, 0, 18), UDim2.new(1, -56, 0, 6), 12, self.Theme.SubText, Enum.Font.GothamMedium)
+		valueLabel.TextXAlignment = Enum.TextXAlignment.Right
+		local track = Instance.new("Frame")
+		track.Size = UDim2.new(1, -28, 0, 5)
+		track.Position = UDim2.new(0, 14, 0, 36)
+		track.BackgroundColor3 = self.Theme.TrackOff
+		track.BorderSizePixel = 0
+		track.Parent = row
+		corner(track, 3)
+		local fill = Instance.new("Frame")
+		fill.Size = UDim2.new(0, 0, 1, 0)
+		fill.BackgroundColor3 = self.Theme.Blue
+		fill.BorderSizePixel = 0
+		fill.Parent = track
+		corner(fill, 3)
+		local function setValue(nextValue)
+			value = math.clamp(math.floor(nextValue + 0.5), minValue, maxValue)
+			local pct = (value - minValue) / math.max(maxValue - minValue, 1)
+			fill.Size = UDim2.new(pct, 0, 1, 0)
+			valueLabel.Text = tostring(value)
+			if callback then callback(value) end
+		end
+		setValue(value)
+		local dragging = false
+		local function updateFromX(x)
+			local pct = math.clamp((x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
+			setValue(minValue + pct * (maxValue - minValue))
+		end
+		connect(track.InputBegan, function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				dragging = true
+				updateFromX(input.Position.X)
+			end
+		end)
+		connect(UserInputService.InputChanged, function(input)
+			if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+				updateFromX(input.Position.X)
+			end
+		end)
+		connect(UserInputService.InputEnded, function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				dragging = false
+			end
+		end)
+		return row, setValue
+	end
+
+	function self:Destroy()
+		for _, connection in ipairs(self.Connections) do
+			pcall(function() connection:Disconnect() end)
+		end
+		if self.ScreenGui then self.ScreenGui:Destroy() end
+	end
+
+	return self
+end
+
+return UI
